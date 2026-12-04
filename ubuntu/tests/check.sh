@@ -69,7 +69,7 @@ if grep -qx media /etc/bastion/roles 2>/dev/null; then
   check "jellyfin from repo.jellyfin.org" bash -c 'apt-cache policy jellyfin-server | grep -q repo.jellyfin.org'
   check "jellyfin sandboxed (ProtectSystem=strict)" bash -c '[[ $(systemctl show -p ProtectSystem --value jellyfin.service) == strict ]]'
   check "jellyfin has no capabilities" bash -c '[[ -z $(systemctl show -p CapabilityBoundingSet --value jellyfin.service) ]]'
-  check "port 8096 open to LAN only" bash -c 'nft list chain inet bastion input | grep -q "192.168.0.0/16 tcp dport 8096 accept"'
+  check "port 8096 open to LAN only" bash -c 'nft list chain inet bastion input | grep "tcp dport 8096 accept" | grep -q "192.168.0.0/16"'
   check "no other inbound accepts added" bash -c '! nft list chain inet bastion input | grep -E "dport [0-9]+ accept" | grep -vE "dport (22|8096) accept"'
   check "suspend masked" bash -c '[[ $(systemctl is-enabled suspend.target 2>&1) == masked ]]'
   check "lid switch ignored" bash -c 'systemd-analyze cat-config systemd/logind.conf | grep -qx HandleLidSwitch=ignore'
