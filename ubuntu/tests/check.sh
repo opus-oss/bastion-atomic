@@ -62,4 +62,19 @@ check "claude-desktop allowed a user namespace" bash -c "aa-status 2>/dev/null |
 check "AppArmor enforcing profiles" bash -c '(( $(aa-status --enforced) > 0 ))'
 check "core dumps off" grep -q "Storage=none" /etc/systemd/coredump.conf.d/50-bastion.conf
 
+# Media role, when recorded.
+if grep -qx media /etc/bastion/roles 2>/dev/null; then
+  check "jellyfin active" systemctl is-active jellyfin.service
+  check "jellyfin healthy" bash -c '[[ $(curl -fsS --max-time 10 http://127.0.0.1:8096/health) == Healthy ]]'
+  check "jellyfin from repo.jellyfin.org" bash -c 'apt-cache policy jellyfin-server | grep -q repo.jellyfin.org'
+  check "jellyfin sandboxed (ProtectSystem=strict)" bash -c '[[ $(systemctl show -p ProtectSystem --value jellyfin.service) == strict ]]'
+  check "jellyfin has no capabilities" bash -c '[[ -z $(systemctl show -p CapabilityBoundingSet --value jellyfin.service) ]]'
+  check "port 8096 open to LAN only" bash -c 'nft list chain inet bastion input | grep -q "192.168.0.0/16 tcp dport 8096 accept"'
+  check "no other inbound accepts added" bash -c '! nft list chain inet bastion input | grep -E "dport [0-9]+ accept" | grep -vE "dport (22|8096) accept"'
+  check "suspend masked" bash -c '[[ $(systemctl is-enabled suspend.target 2>&1) == masked ]]'
+  check "lid switch ignored" bash -c 'systemd-analyze cat-config systemd/logind.conf | grep -qx HandleLidSwitch=ignore'
+  check "Claude Desktop autostarts" test -e /etc/xdg/autostart/bastion-claude-desktop.desktop
+  check "/srv/media exists" test -d /srv/media
+fi
+
 exit $fail

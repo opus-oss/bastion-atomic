@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Bastion's hardening on Ubuntu 26.04 LTS, with Claude Desktop installed natively.
 #
-#   sudo bash ubuntu/install.sh
+#   sudo bash ubuntu/install.sh [role ...]
+#
+# Roles (ubuntu/roles/<role>.sh) add a purpose on top of the hardening; "media" is a Jellyfin
+# server. Roles given are recorded in /etc/bastion/roles, so a later plain run keeps them.
 #
 # Run it on an installed system (not the live ISO), from a checkout of this repository. It is
 # idempotent: run it again after `git pull` to apply changes. Reboot afterwards, since the kernel
@@ -36,6 +39,16 @@ apt_get() {
   done
   rm -f "$err"; return 1
 }
+
+# Roles: the ones given now plus the ones recorded by earlier runs.
+ROLES=()
+[[ -s /etc/bastion/roles ]] && mapfile -t ROLES < <(grep -v '^[[:space:]]*\(#\|$\)' /etc/bastion/roles)
+for r in "$@"; do
+  [[ -f $HERE/roles/$r.sh ]] || { echo "unknown role: $r (have: $(cd "$HERE/roles" && ls *.sh | sed 's/\.sh$//' | xargs))" >&2; exit 1; }
+  [[ " ${ROLES[*]} " == *" $r "* ]] || ROLES+=("$r")
+done
+if (( ${#ROLES[@]} )); then printf '%s\n' "${ROLES[@]}" | install -D -m 0644 /dev/stdin /etc/bastion/roles; fi
+for r in "${ROLES[@]}"; do [[ -f $HERE/roles/$r.sh ]] || { echo "/etc/bastion/roles names unknown role $r" >&2; exit 1; }; done
 
 log() { printf '\n== %s\n' "$*"; }
 put() { install -D -m "${3:-0644}" "$1" "$2"; }   # put <src> <dest> [mode]
@@ -192,6 +205,19 @@ log "No core dumps"
 put "$LOCAL/etc/systemd/coredump.conf.d/50-bastion.conf" /etc/systemd/coredump.conf.d/50-bastion.conf
 put "$LOCAL/etc/security/limits.d/50-bastion-nocore.conf" /etc/security/limits.d/50-bastion-nocore.conf
 
+# --- Roles: files --------------------------------------------------------------------------------
+# Each role's roles/<role>/etc goes over /etc before the firewall and dconf below pick it up. A
+# role's firewall exceptions are /etc/bastion/nftables-input.d/<role>.nft, removed when the role is.
+for r in "$HERE"/roles/*/; do
+  r=$(basename "$r")
+  [[ " ${ROLES[*]} " == *" $r "* ]] || rm -f "/etc/bastion/nftables-input.d/$r.nft"
+done
+for r in "${ROLES[@]}"; do
+  [[ -d $HERE/roles/$r/etc ]] || continue
+  log "Role $r: files"
+  (cd "$HERE/roles/$r" && find etc -type f) | while read -r f; do put "$HERE/roles/$r/$f" "/$f"; done
+done
+
 # --- Firewall ------------------------------------------------------------------------------------
 # Bastion's ruleset unchanged: default-drop input, no forwarding except libvirt's bridges, and
 # plaintext DNS rejected so nothing can route around the encrypted resolver.
@@ -199,10 +225,12 @@ log "Firewall (nftables, ufw off)"
 put "$SHARED/etc/nftables/bastion.nft" /etc/nftables/bastion.nft
 # Local exceptions: each line of /etc/bastion/nftables-input.nft (for example `tcp dport 22 accept`)
 # goes into the input chain right after loopback. Kept outside bastion.nft, which a re-run replaces.
-if [[ -s /etc/bastion/nftables-input.nft ]]; then
-  awk -v extra=/etc/bastion/nftables-input.nft '
+# Roles add theirs as /etc/bastion/nftables-input.d/<role>.nft.
+extra=$(cat /etc/bastion/nftables-input.nft /etc/bastion/nftables-input.d/*.nft 2>/dev/null || true)
+if [[ -n $extra ]]; then
+  awk -v extra="$extra" '
     { print }
-    $0 == "    iif lo accept" { while ((getline l < extra) > 0) if (l !~ /^[[:space:]]*(#|$)/) print "    " l; found = 1 }
+    $0 == "    iif lo accept" { n = split(extra, ls, "\n"); for (i = 1; i <= n; i++) if (ls[i] !~ /^[[:space:]]*(#|$)/) print "    " ls[i]; found = 1 }
     END { exit !found }' /etc/nftables/bastion.nft > /etc/nftables/bastion.nft.new
   mv /etc/nftables/bastion.nft.new /etc/nftables/bastion.nft
   nft -c -f /etc/nftables/bastion.nft
@@ -299,5 +327,8 @@ theme_user /etc/skel
 if [[ -n ${SUDO_USER:-} && $SUDO_USER != root ]]; then
   theme_user "$(getent passwd "$SUDO_USER" | cut -d: -f6)" "$SUDO_USER"
 fi
+
+# --- Roles ---------------------------------------------------------------------------------------
+for r in "${ROLES[@]}"; do . "$HERE/roles/$r.sh"; done
 
 log "Done. Reboot to boot with the kernel, its arguments and the module blocklist."

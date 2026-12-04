@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Claude
+Comment=Started at login so sessions hosted here stay up (bastion media role)
+Exec=claude-desktop
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

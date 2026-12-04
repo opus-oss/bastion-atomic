@@ -16,6 +16,17 @@ Reboot. Optional unattended install: give the Ubuntu installer `https://raw.gith
 
 To update: `git pull && sudo bash ubuntu/install.sh`. Packages update through unattended-upgrades.
 
+## Media server role
+
+`sudo bash ubuntu/install.sh media` (remembered in `/etc/bastion/roles`, so plain re-runs keep it).
+
+- [x] Jellyfin from its pinned-key repo, updated by unattended-upgrades; VA-API transcoding on the iGPU
+- [x] Sandboxed `jellyfin.service`: read-only OS, no `/home`, no capabilities, GPU the only device
+- [x] Port 8096 open to private (LAN) addresses only; nothing else opened
+- [x] Always on: lid ignored, suspend masked; screen still blanks and locks
+- [x] Claude Desktop starts at login
+- [x] Libraries in `/srv/media/{movies,shows,music}`, owned by the installing user
+
 ## What it does
 
 - [x] Minimal linux-hardened kernel in QEMU/KVM guests (UTM, libvirt): bastion-atomic-vm's virtual-hardware-only config with AppArmor, Clang kCFI, no unprivileged user namespaces; built and signed in CI, Ubuntu's kernel kept as the GRUB fallback (`BASTION_KERNEL=stock` to skip)

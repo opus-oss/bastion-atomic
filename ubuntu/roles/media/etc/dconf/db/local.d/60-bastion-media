@@ -1,0 +1,4 @@
+# Always on: GNOME never suspends on idle. The screen still blanks and locks.
+[org/gnome/settings-daemon/plugins/power]
+sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-type='nothing'

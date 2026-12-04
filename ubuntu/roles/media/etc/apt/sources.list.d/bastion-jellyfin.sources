@@ -1,0 +1,7 @@
+# Jellyfin from its own repository. The key is fingerprint-checked by ubuntu/roles/media.sh
+# (4918AABC486CA052358D778D49023CD01DE21A7B) before it goes into the keyring.
+Types: deb
+URIs: https://repo.jellyfin.org/ubuntu
+Suites: resolute
+Components: main
+Signed-By: /etc/apt/keyrings/bastion-jellyfin.gpg

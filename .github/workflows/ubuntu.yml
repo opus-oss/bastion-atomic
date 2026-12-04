@@ -1,6 +1,7 @@
 # The Ubuntu port. `kernel` builds the vm kernel for Ubuntu guests as a .deb (ubuntu/kernel/build.sh).
-# `test` boots Ubuntu 26.04's cloud image in QEMU, runs ubuntu/install.sh twice with that .deb (the
-# second run must succeed on the already-hardened system, DNS going through dnscrypt-proxy),
+# `test` boots Ubuntu 26.04's cloud image in QEMU, runs ubuntu/install.sh twice with that .deb and the
+# media role (the second run, with no role given, must succeed on the already-hardened system and
+# keep the role, DNS going through dnscrypt-proxy),
 # reboots into the new kernel and runs ubuntu/tests/check.sh in the guest. On main, `publish` then
 # cosign-signs the tested .debs and puts them on the ubuntu-kernel release, where install.sh takes
 # them from. arm64 runners have no KVM, so that leg of the test runs under TCG and is slow.
@@ -127,9 +128,11 @@ jobs:
           # A removed-but-not-purged kernel (dpkg "rc") leaves a modules.dep with no image behind;
           # install.sh must skip it rather than hand it to dracut.
           $SSH 'sudo install -D -m 0644 /dev/null /usr/lib/modules/7.0.0-1-stale-generic/modules.dep'
-          # Both runs in a transient unit, so a dropped ssh session (TCG is slow) cannot kill them.
+          # The first run adds the media role; the second, with no arguments, must keep it (recorded in
+          # /etc/bastion/roles). Both runs in a transient unit, so a dropped ssh session (TCG is slow)
+          # cannot kill them.
           $SSH "sudo systemd-run --unit=ci-install --setenv=BASTION_KERNEL_DEB=/home/ubuntu/bastion/$deb \
-            /bin/bash -c 'cd /home/ubuntu && { bash bastion/ubuntu/install.sh > install-1.log 2>&1 && bash bastion/ubuntu/install.sh > install-2.log 2>&1; echo \$? > install.rc; }'"
+            /bin/bash -c 'cd /home/ubuntu && { bash bastion/ubuntu/install.sh media > install-1.log 2>&1 && bash bastion/ubuntu/install.sh > install-2.log 2>&1; echo \$? > install.rc; }'"
           for i in $(seq 480); do $SSH 'test -e install.rc' 2>/dev/null && break; sleep 15; done
           $SSH 'cat install-1.log install-2.log 2>/dev/null' > install.log || true
           rc=$($SSH 'cat install.rc' || echo none)

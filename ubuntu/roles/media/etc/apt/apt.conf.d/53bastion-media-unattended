@@ -1,0 +1,5 @@
+// Jellyfin updates through unattended-upgrades like everything else (added to the list in
+// 52bastion-unattended; apt merges both).
+Unattended-Upgrade::Origins-Pattern {
+  "site=repo.jellyfin.org";
+};
