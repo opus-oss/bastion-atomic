@@ -32,12 +32,15 @@ systemctl daemon-reload
 systemctl enable jellyfin.service
 systemctl restart jellyfin.service
 # Fails the install if the sandbox keeps it from starting, rather than leaving it half-up.
-for _ in $(seq 120); do   # up to 10 minutes: first start under TCG in CI is slow
-  [[ $(curl -fsS --max-time 5 http://127.0.0.1:8096/health 2>/dev/null) == Healthy ]] && break
+# Up to 30 minutes: a first start under emulation (CI's arm64 leg runs on TCG) is very slow. Gives up
+# early if the unit has failed, and prints its log either way.
+healthy() { [[ $(curl -fsS --max-time 5 http://127.0.0.1:8096/health 2>/dev/null) == Healthy ]]; }
+for _ in $(seq 360); do
+  healthy && break
+  systemctl -q is-failed jellyfin.service && break
   sleep 5
 done
-[[ $(curl -fsS --max-time 5 http://127.0.0.1:8096/health 2>/dev/null) == Healthy ]] ||
-  { echo "jellyfin did not come up; journalctl -u jellyfin" >&2; exit 1; }
+healthy || { journalctl -u jellyfin.service -n 80 --no-pager >&2; echo "jellyfin did not come up" >&2; exit 1; }
 echo "jellyfin: healthy on :8096"
 
 log "Media role: always on"
